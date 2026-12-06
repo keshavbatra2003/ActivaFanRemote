@@ -21,6 +21,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Radar
 import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -35,6 +36,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -48,6 +50,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.activa.fanremote.ir.IrProtocol
 import com.activa.fanremote.ir.IrSignal
+import com.activa.fanremote.ir.PowerCodeScanner
 import com.activa.fanremote.ir.RemoteButton
 import com.activa.fanremote.ui.theme.RemoteColors
 
@@ -63,6 +66,7 @@ fun IrCodeManagerScreen(
     modifier: Modifier = Modifier,
 ) {
     var editingButton by remember { mutableStateOf<RemoteButton?>(null) }
+    var showPowerScanner by remember { mutableStateOf(false) }
 
     Column(
         modifier = modifier
@@ -113,6 +117,43 @@ fun IrCodeManagerScreen(
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
+            item {
+                Surface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(16.dp))
+                        .clickable { showPowerScanner = true },
+                    shape = RoundedCornerShape(16.dp),
+                    color = RemoteColors.AccentCyan.copy(alpha = 0.14f),
+                    border = BorderStroke(1.dp, RemoteColors.AccentCyan.copy(alpha = 0.6f)),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Radar,
+                            contentDescription = null,
+                            tint = RemoteColors.AccentCyan,
+                        )
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Scan Power Codes (${PowerCodeScanner.candidates.size} presets)",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = RemoteColors.TextPrimary,
+                            )
+                            Text(
+                                text = "Step through common BLDC fan codes until your fan responds",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = RemoteColors.TextSecondary,
+                            )
+                        }
+                    }
+                }
+            }
+
             items(RemoteButton.entries) { button ->
                 val signal = signals[button] ?: IrProtocol.necHexToSignal(button.defaultNecHex)
                 val isCustom = customizedButtons.contains(button)
@@ -125,6 +166,17 @@ fun IrCodeManagerScreen(
                 )
             }
         }
+    }
+
+    if (showPowerScanner) {
+        PowerScannerDialog(
+            onDismiss = { showPowerScanner = false },
+            onTestSignal = { signal -> onTestSignal(RemoteButton.POWER, signal) },
+            onSavePower = { signal ->
+                onSaveSignal(RemoteButton.POWER, signal)
+                showPowerScanner = false
+            },
+        )
     }
 
     editingButton?.let { button ->
@@ -329,6 +381,113 @@ private fun EditIrCodeDialog(
         dismissButton = {
             TextButton(onClick = onDismiss) {
                 Text("Cancel", color = RemoteColors.TextSecondary)
+            }
+        },
+    )
+}
+
+@Composable
+private fun PowerScannerDialog(
+    onDismiss: () -> Unit,
+    onTestSignal: (IrSignal) -> String,
+    onSavePower: (IrSignal) -> Unit,
+) {
+    val candidates = PowerCodeScanner.candidates
+    var index by remember { mutableIntStateOf(0) }
+    var status by remember { mutableStateOf<String?>(null) }
+    val current = candidates[index]
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = RemoteColors.Surface,
+        title = {
+            Text(
+                text = "Power Code Scanner",
+                color = RemoteColors.TextPrimary,
+                fontWeight = FontWeight.Bold,
+            )
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    text = "Point your phone at the fan and tap Test. If the fan doesn't respond, tap Next.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = RemoteColors.TextSecondary,
+                )
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = RemoteColors.Background,
+                    border = BorderStroke(1.dp, RemoteColors.Border),
+                ) {
+                    Column(modifier = Modifier.padding(12.dp)) {
+                        Text(
+                            text = "Code ${index + 1} of ${candidates.size}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = RemoteColors.AccentCyan,
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = current.label,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = RemoteColors.TextPrimary,
+                        )
+                    }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    OutlinedButton(
+                        onClick = {
+                            index = (index - 1 + candidates.size) % candidates.size
+                            status = onTestSignal(candidates[index].toSignal())
+                        },
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Text("Prev & Test")
+                    }
+                    Button(
+                        onClick = {
+                            status = onTestSignal(current.toSignal())
+                        },
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Text("Test")
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            index = (index + 1) % candidates.size
+                            status = onTestSignal(candidates[index].toSignal())
+                        },
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Text("Next & Test")
+                    }
+                }
+                status?.let { msg ->
+                    Text(
+                        text = msg,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = RemoteColors.PowerOn,
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = { onSavePower(current.toSignal()) },
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = RemoteColors.AccentCyan,
+                    contentColor = RemoteColors.Background,
+                ),
+            ) {
+                Text("Use This Code", fontWeight = FontWeight.SemiBold)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Close", color = RemoteColors.TextSecondary)
             }
         },
     )

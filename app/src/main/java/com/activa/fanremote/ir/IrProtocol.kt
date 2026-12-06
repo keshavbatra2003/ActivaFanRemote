@@ -18,17 +18,38 @@ object IrProtocol {
     /**
      * Converts a 24-bit or 32-bit NEC hex code (e.g., 0xCF8976) into a 38kHz microsecond pulse array.
      */
-    fun necHexToSignal(hexCode: String, frequencyHz: Int = DEFAULT_FREQUENCY_HZ): IrSignal {
+    fun necHexToSignal(
+        hexCode: String,
+        frequencyHz: Int = DEFAULT_FREQUENCY_HZ,
+        lsbFirstPerByte: Boolean = false,
+    ): IrSignal {
         val cleaned = hexCode.trim().removePrefix("0x").removePrefix("0X")
         require(cleaned.isNotEmpty() && cleaned.length <= 8) {
             "NEC hex code must be 1 to 8 hex digits"
         }
-        val value = cleaned.toLong(16)
+        val rawValue = cleaned.toLong(16)
         val bitCount = if (cleaned.length <= 6) 24 else 32
+        val value = if (lsbFirstPerByte) reverseBitsPerByte(rawValue, bitCount / 8) else rawValue
         return IrSignal(
             frequencyHz = frequencyHz,
             patternMicros = necValueToMicros(value, bitCount),
         )
+    }
+
+    private fun reverseBitsPerByte(value: Long, byteCount: Int): Long {
+        var result = 0L
+        for (byteIndex in 0 until byteCount) {
+            val shift = byteIndex * 8
+            val b = ((value ushr shift) and 0xFFL).toInt()
+            var rev = 0
+            for (bit in 0 until 8) {
+                if (((b ushr bit) and 1) == 1) {
+                    rev = rev or (1 shl (7 - bit))
+                }
+            }
+            result = result or (rev.toLong() shl shift)
+        }
+        return result
     }
 
     /**

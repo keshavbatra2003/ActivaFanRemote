@@ -273,6 +273,10 @@ private fun EditIrCodeDialog(
     var codeText by remember(button) { mutableStateOf(currentSignal.toMicrosString()) }
     var statusMessage by remember(button) { mutableStateOf<String?>(null) }
     var isError by remember(button) { mutableStateOf(false) }
+    val keyPool = PowerCodeScanner.standard00FFKeys
+    var keyIndex by remember(button) {
+        mutableIntStateOf(keyPool.indexOf(button.defaultNecHex).coerceAtLeast(0))
+    }
 
     fun parseCurrent(): IrSignal? {
         val freq = freqText.trim().toIntOrNull()
@@ -352,6 +356,41 @@ private fun EditIrCodeDialog(
 
                     TextButton(onClick = onReset) {
                         Text("Reset", color = RemoteColors.BoostOrange)
+                    }
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    OutlinedButton(
+                        onClick = {
+                            keyIndex = (keyIndex - 1 + keyPool.size) % keyPool.size
+                            val hex = keyPool[keyIndex]
+                            codeText = hex
+                            val freq = freqText.trim().toIntOrNull() ?: IrProtocol.DEFAULT_FREQUENCY_HZ
+                            val sig = IrProtocol.necHexToSignal(hex, freq)
+                            isError = false
+                            statusMessage = "$hex: ${onTest(sig)}"
+                        },
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Text("Prev 0x00FF")
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            keyIndex = (keyIndex + 1) % keyPool.size
+                            val hex = keyPool[keyIndex]
+                            codeText = hex
+                            val freq = freqText.trim().toIntOrNull() ?: IrProtocol.DEFAULT_FREQUENCY_HZ
+                            val sig = IrProtocol.necHexToSignal(hex, freq)
+                            isError = false
+                            statusMessage = "$hex: ${onTest(sig)}"
+                        },
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Text("Next 0x00FF")
                     }
                 }
 

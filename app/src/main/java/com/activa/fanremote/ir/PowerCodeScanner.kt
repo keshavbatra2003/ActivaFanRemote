@@ -17,6 +17,16 @@ data class PowerScanCandidate(
  * Curated list of common Indian BLDC ceiling fan NEC power codes (both MSB and LSB wire orders).
  */
 object PowerCodeScanner {
+    val standard00FFKeys: List<String> = listOf(
+        "0x00FFA25D", "0x00FF629D", "0x00FFE21D",
+        "0x00FF22DD", "0x00FF02FD", "0x00FFC23D",
+        "0x00FFE01F", "0x00FFA857", "0x00FF906F",
+        "0x00FF6897", "0x00FF9867", "0x00FFB04F",
+        "0x00FF30CF", "0x00FF18E7", "0x00FF7A85",
+        "0x00FF10EF", "0x00FF38C7", "0x00FF5AA5",
+        "0x00FF42BD", "0x00FF4AB5", "0x00FF52AD",
+    )
+
     val candidates: List<PowerScanCandidate> = listOf(
         // Common generic Chinese/Indian BLDC OEM boards (0x00FF, 0x807F, 0x40BF, 0x20DF, 0x01FE)
         PowerScanCandidate("nec_00ff_00_msb", "Generic BLDC A1 (0x00FF00FF MSB)", "0x00FF00FF", false),
